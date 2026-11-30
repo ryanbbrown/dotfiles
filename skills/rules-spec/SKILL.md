@@ -37,7 +37,7 @@ Main: free shipping starts at $75, measured before discounts.
 
 - **Bold line:** one decision, as a plain statement in the present tense. It must be testable: an input either follows it or does not.
 - **Body** (optional, 1–3 lines): the consequence or the reason, when the bold line alone would surprise the reader. Settle the edge cases the rule touches: missing values, errors, ties, empty sets, boundaries (≥ or >).
-- **Main:** what the system does today, verified against the baseline. Write "Main: does not exist" for a new rule.
+- **Main:** what the system does today at the baseline. Write "Main: does not exist" for a new rule.
 
 A rule with several cases uses bullets under the bold line, one case and its result per bullet. A rule that replaces several old mechanisms lists what each one becomes.
 
@@ -51,7 +51,7 @@ If a rule needs a preference the user has not given, mark it **Proposed** or **D
 
 A rule says what the system decides. A technical decision says how the change is built. A rules spec is usually the only document Ryan reviews before the plan, so the key technical decisions go in it.
 
-After the rules, add a **Technical decisions** section. Number entries `T1`, `T2`, … and give each the rule shape: bold line with the choice, 1–3 lines with the reason and the rejected alternative, and a Main line.
+After the rules, add a **Technical decisions** section. Number entries `T1`, `T2`, … and give each the rule shape: bold line with the choice, 1–3 lines with the reason and the rejected alternative, and a Main line. Use a compact Markdown table for structured data (such as a table schema) when it is clearer than prose.
 
 Raise only a choice with more than one reasonable answer that Ryan should align on: the rejected alternative is one someone could reasonably pick. Typical places: stored data (names, types, constraints), removing old fields and converting rows, the deploy order of migration and code, API and wire contracts, and where a decision is computed when the place changes who sees the result. Leave plumbing to the plan: renaming a field through its callers, passing a value through, or any change with one obvious way to do it.
 
@@ -70,7 +70,7 @@ Mark an unsettled choice **Proposed** or **Decision needed** and add it to Open 
 - Can a reader who knows the product, not the code, say whether each rule is right?
 - Does each rule settle its edge cases, or name them as open?
 - Is every term in a rule defined in Terms, and used with one meaning?
-- Does every Main line match the baseline? Verify; do not recall.
+- Is every claim in the spec (every rule, edge case, count, constraint, technical decision, and `Main:` line) checked directly against the codebase before writing or presenting? Read the code; never assume or recall.
 - Does each T entry name a real alternative, and is a key choice missing?
 
 ## 7. Draft locally
