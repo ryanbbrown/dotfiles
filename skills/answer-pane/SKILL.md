@@ -27,7 +27,7 @@ Replace this section each time Ryan sends a message. Do not change it on a wake 
 
 ### 2. For you
 
-One section for each open topic: something that Ryan is working through, must review, or must decide. Each topic is an `<h3>` title, followed by one complete explanation. Use as much text, tables, diagrams, and links as the topic needs.
+One section for each open topic: something that Ryan is working through, must review, or must decide. Each topic is an `<h3>` title.
 
 When Ryan asks a follow-up question about a topic, rewrite that topic's section so that it reads as one explanation from start to finish, which answers all of his questions about the topic, including the new one. Do not add a separate answer fragment for the new question. Do not delete a part that he has not resolved.
 
@@ -46,7 +46,6 @@ Each child thread or job that runs now, one line each: its name as a link, what 
 ## What not to do
 
 - Do not keep earlier answers. There is no "Earlier answer" section, and no history words such as "previously", "update:", "now also", or "as before".
-- Do not shorten a topic to save space. The pane has no length limit.
 - Do not reorganize the pane for its own sake. The structure is there to make the pane easy to read from start to finish.
 
 ## HTML
