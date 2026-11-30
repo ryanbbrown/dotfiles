@@ -11,13 +11,13 @@
 ## Implementation
 
 - Do not preserve backward compatibility unless the user requests it or the project declares a compatibility requirement. Remove obsolete paths instead of adding compatibility layers, fallbacks, or migrations.
-- Choose the simplest implementation that fully meets the current requirements. Avoid speculative abstractions, configuration, and indirection.
 - Use dependencies already in the project before writing a new implementation or adding a package. Check their documentation and types before assuming they lack a needed capability.
 - Keep tracing, logging, and eval-result recording (for example Logfire, MLflow, LangSmith) at the project's defaults. Turn one off or redirect it only when the user asks.
+- Code, comments, tests, and documentation describe only the current state, never edit history (commits and pull requests record history). Add a comment only for a current constraint or reason the code cannot express clearly, in 1–2 lines.
 
 ## Tests
 
-- New work adds no unit tests, except tests that prove a database migration's SQL. When a reviewer or bot asks for tests, reply with this rule.
+- New work adds no unit tests, except tests that prove a database migration's SQL. This is Ryan's personal rule, not a repository rule; when a reviewer or bot asks for tests, state that plainly.
 - While building, check work with type checks, lint, and by running the change. Existing test suites run once, in the final test pass.
 - When the code for a task or stack is done, run the `final-test-pass` skill once, on the top branch.
 
@@ -27,12 +27,6 @@
 - Assume I know nothing about the project: answer my question in the first sentence, define every label or name before you use it, and tell me when you change an earlier answer or do less than I asked.
 - Please remove all mannered prose.
 - Artifacts must state only the final state; include history only when Ryan asks for it.
-
-## Comments and documentation
-
-- Code, comments, tests, and documentation must describe the current state. Do not narrate how the implementation changed; commits and pull requests record that history.
-- Add a comment only when it conveys information the code cannot express clearly. Keep it to one line when possible and two lines when necessary.
-- Comments may explain a current constraint or the reason it exists. They must not describe the edit history.
 
 ## BB
 
@@ -44,25 +38,16 @@
   - General child: `--provider pi --model google-vertex/gemini-4-neon --reasoning-level high`
   - Read-only fan-out (many read-only children at once): `--provider pi --model google-vertex/gemini-4-neon --reasoning-level medium`
   - Adversarial review: `--provider pi --model google-vertex/gemini-4-neon --reasoning-level high`
-- A project's main checkout (for example `~/code/sandstone`) stays on `main`. Never commit, switch branches, or run `gt create` or `gt modify` in it. Before you change any file there, spawn a child with `--new-environment worktree` to make the change.
-- Make worktrees only through BB: `bb thread spawn --new-environment worktree`, with `--base-branch <ref>` for a pinned ref. Never run `git worktree add` yourself; a skill script that creates and removes its own temporary worktree is the exception.
-- Return control after spawning. BB reports each finished, failed, or interrupted child turn, and each blocker, to the parent.
-- Each parent owns cleanup of the immediate BB children it spawns; this applies recursively to children that spawn children.
-- After absorbing a child's result, archive the safe idle leaf without asking. Retain it when it has live descendants, asynchronous work, a pending decision, likely review or fix follow-up, a running process, or unique or unintegrated commits, artifacts, or workspace state.
-- Before reporting completion, reconcile every child: archive safe completed leaves and report each retained child with the reason.
-- Let child threads work after spawning. Do not poll or wait for them.
+- Keep a project's main checkout (for example `~/code/sandstone`) on `main`: never commit, switch branches, edit files, or run `gt create` or `gt modify` there. Make worktrees only through BB (`bb thread spawn --new-environment worktree`, with `--base-branch <ref>` for a pinned ref), never `git worktree add` (except a skill script that creates and removes its own temporary worktree).
+- Return control after spawning; do not poll or wait for child threads. BB reports each finished, failed, or interrupted child turn, and each blocker, to the parent.
+- Each parent owns cleanup of the immediate BB children it spawns (recursively): after absorbing a result, archive any safe idle leaf without asking, and before reporting completion reconcile every child—retaining and reporting with its reason any child that has live descendants, asynchronous work, a pending decision, likely follow-up, a running process, or unintegrated commits, artifacts, or workspace state.
 - Use the terminal-jobs skill for each command that can run more than 60 seconds (for example installs, env pulls, builds, stack setup, test suites, and commands that can wait for a login), so that Ryan can continue to talk to you; use Bash otherwise.
 
 ## Other
 
 - Store global coding-agent skills, instructions, settings, hooks, themes, extensions, and shared tools in `~/code/dotfiles`.
-- Store project-specific agent configuration, including MCP servers, in the project that uses it.
-- Create branches and pull requests with the repository's documented branch and PR tooling; use `git` and `gh` when it documents none.
-- Never open a pull request as a draft or mark it draft unless I explicitly ask.
-- Write throwaway output that is not part of the repo, such as explanatory HTML, reports, and notes, to `~/code/scratch/`. Never write it inside a checkout.
-- Store specs and plans in `~/code/scratch/<slug>/`, so that they stay after BB removes a worktree: the spec as `rules-spec.md` or `behavior-spec.md`, and the plan as `plan.md`.
+- Create branches and pull requests with the repository's documented tooling (use `git` and `gh` when it documents none). Never open a pull request as a draft or mark it draft unless explicitly asked.
+- Write throwaway output (such as explanatory HTML, reports, and notes) to `~/code/scratch/`, never inside a checkout; store specs (`rules-spec.md` or `behavior-spec.md`) and plans (`plan.md`) in `~/code/scratch/<slug>/` so they survive worktree removal.
 - When you finish with `agent-browser`, run `agent-browser close --all` before you report completion. Old versions keep their daemon and headless Chrome running forever.
-- If `agent-browser` Chrome fails with "No usable sandbox!", put `{"args": "--no-sandbox"}` in `~/.agent-browser/config.json` and try again.
 - For CI and preview waits, use the repository's wait scripts and documented stop rules when available. Never write a polling loop for a deployment.
 - After any push that opens or updates a pull request, run the `pr-review-loop` skill before you report the PR as done, whether or not a skill such as `ship` ran.
-- Pin waits to the current PR head SHA, use a wall-clock deadline, and fail immediately when the status command or parser fails.
