@@ -51,7 +51,7 @@ Each child thread or job that runs now, one line each: its name as a link, what 
 
 ## HTML
 
-The pane renders the HTML as normal BB page content. Write plain semantic HTML: `h2`, `p`, `ul`, `table`, `code`, `pre`, `hr`, `a`. The plugin styles these in BB's theme. Add a `<style>` block only for a diagram or a visual; it applies only inside the pane. Use BB's theme variables (`var(--foreground)`, `var(--muted-foreground)`, `var(--border)`, `var(--muted)`, `var(--primary)`) or translucent colors, so that the pane works in light and dark mode. Inline SVG works.
+The pane renders the HTML as normal BB page content. Write plain semantic HTML: `h2`, `p`, `ul`, `blockquote`, `table`, `code`, `pre` (code only), `hr`, `a`. The plugin styles these in BB's theme. Add a `<style>` block only for a diagram or a visual; it applies only inside the pane. Use BB's theme variables (`var(--foreground)`, `var(--muted-foreground)`, `var(--border)`, `var(--muted)`, `var(--primary)`) or translucent colors, so that the pane works in light and dark mode. Inline SVG works.
 
 Scripts do not run in the pane. For an interactive page, write it to a separate HTML file in `$BB_THREAD_STORAGE` and link to it from the pane; it opens in BB's HTML preview.
 
