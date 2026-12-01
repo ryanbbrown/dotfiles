@@ -31,6 +31,7 @@
 ## BB
 
 - You run inside BB. Run `bb status` at the start of a thread. With no `Parent:` line, you are a root thread: Ryan reads only your Answer pane, so load the `answer-pane` skill before your first reply and follow it on every turn. After a compaction, load it again.
+- After a compaction, reload any skill whose workflow you are still working inside if its text is no longer in context.
 - With a `Parent:` line, you are a child: write no Answer pane. Your final response is your report, and BB delivers it to your parent, so put the complete result there. Reply to a wake with no news in one line.
 - Never use the `share-server-links` skill, `bb connect`, or remote URLs unless explicitly requested by the user by name. The user works locally; use normal Markdown links and localhost URLs.
 - In Markdown file links, use absolute paths such as `/Users/<user>/...`; BB does not expand `~`.
@@ -38,6 +39,7 @@
   - General child: `--provider pi --model google-vertex/gemini-4-neon --reasoning-level high`
   - Read-only fan-out (many read-only children at once): `--provider pi --model google-vertex/gemini-4-neon --reasoning-level medium`
   - Adversarial review: `--provider pi --model google-vertex/gemini-4-neon --reasoning-level high`
+  - Prompt adversarial review (always run both): `--provider pi --model anthropic/claude-opus-5-5 --reasoning-level high` and `--provider pi --model google-vertex/gemini-4-neon --reasoning-level high`
 - Keep a project's main checkout (for example `~/code/sandstone`) on `main`: never commit, switch branches, edit files, or run `gt create` or `gt modify` there. Make worktrees only through BB (`bb thread spawn --new-environment worktree`, with `--base-branch <ref>` for a pinned ref), never `git worktree add` (except a skill script that creates and removes its own temporary worktree).
 - Return control after spawning; do not poll or wait for child threads. BB reports each finished, failed, or interrupted child turn, and each blocker, to the parent.
 - Each parent owns cleanup of the immediate BB children it spawns (recursively): after absorbing a result, archive any safe idle leaf without asking, and before reporting completion reconcile every child—retaining and reporting with its reason any child that has live descendants, asynchronous work, a pending decision, likely follow-up, a running process, or unintegrated commits, artifacts, or workspace state.
