@@ -30,6 +30,16 @@ Every spawned child uses `bb thread spawn --project "$BB_PROJECT_ID" --parent-se
 - **Browser verifier:** `--provider pi --model google-vertex/gemini-4-neon --reasoning-level medium`
 - **Write-path rehearsal:** `--provider pi --model google-vertex/gemini-4-neon --reasoning-level high`
 
+## Progress check-in
+
+When a root thread (one with an Answer pane) delegates `/ship` or spawns long-running implementation or verification children, schedule a 5- or 10-minute recurring BB automation targeting the root thread so it checks active children without blocking chat:
+
+```bash
+bb automation create --project "$BB_PROJECT_ID" --name "<slug> check-in" --cron "*/10 * * * *" --timezone UTC --target-thread "$BB_THREAD_ID" --provider <provider> --model <model> --prompt "Check active /ship children and update the Answer pane's Running section; keep Answer unchanged unless a child is blocked or stalled."
+```
+
+Delete the automation (`bb automation delete <id> --project "$BB_PROJECT_ID" --yes`) as soon as the work finishes or stops at a user gate.
+
 ## Plan
 
 The **spec** is the acceptance criteria, and the plan maps every scenario or rule ID in it. When the task has no approved spec, write one first and get it agreed:
@@ -91,7 +101,11 @@ Skip this when the plan's "Test & verification plan" names no browser flows; its
    - **Logs**: the teed log file paths.
    - **Database**: how to open a query shell and the tables the flows write.
    - **Previous round** (round 2 and later): the last verdict's issues, now claimed fixed.
-3. Have the writer run a smoke check before every round: one request per flow reaches the stack's code (a log line from the expected service), and each entry page stays still for 30 seconds with a browser open. A failed smoke check stops the round: the writer reports the exact error with no retry, and you take it to the user.
+3. Have the writer run a smoke check before every round:
+   - Confirm no running dev server writes its log inside the worktree (for example under `.reviews/` or `.sand/`).
+   - Open every flow's unique entry URL in tabs of one browser session (on round 2 and later, open only URLs whose flow changed, unless a dev server restarted or its config changed). Confirm each tab renders non-empty content at the expected URL and produces a request line in this stack's service log.
+   - Set `window.__smoke = 1` on each open tab, record each dev-server log's line count, and wait one shared 5-second window. Confirm every tab still has `window.__smoke === 1` and the same URL, with zero new `Compiled`, `Fast Refresh`, or repeated document `GET` lines in the dev-server log. Close the browser (`agent-browser close --all`).
+   - A failed smoke check stops the round: the writer reports the exact error with no retry, and you take it to the user.
 4. Record a fingerprint: `git status --porcelain` and `git diff HEAD | shasum -a 256`.
 5. Spawn the verifier with `--environment <stack environment ID>` and the **Browser verifier** flags from `## Models`. The brief is two lines: read the `browser-verify` skill, verify `.reviews/verify/<slug>/readiness.md`, and write the verdict to `.reviews/verify/<slug>/round-<N>.md`; at the first setup failure, stop and report the command and its exact error, with no retry. Return control.
 6. On completion, recompute the fingerprint. A changed worktree voids the verdict: discard it and rerun the round. A missing round file, an unparseable verdict, or a PASS with an empty walkthrough is unverified, never a pass; rerun the round once, then treat it as FAIL with the verifier's output as the issue.
