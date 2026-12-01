@@ -309,6 +309,7 @@ function createStream(internals: Internals) {
 				}
 				const googleStream = await shared.retryGoogleRequest(
 					() => client.models.generateContentStream(params),
+					model as any,
 					options as any,
 				);
 				stream.push({ type: "start", partial: output });
@@ -627,7 +628,7 @@ function createStream(internals: Internals) {
 		if (options.maxTokens !== undefined) {
 			generationConfig.maxOutputTokens = options.maxTokens;
 		}
-		const supportsStrictMode = shared.supportsGoogleStrictToolSampling(model.id);
+		const supportsStrictMode = shared.supportsGoogleStrictToolSampling(model as any);
 		const functionCallingMode =
 			currentTools.length > 0
 				? shared.resolveGoogleFunctionCallingMode(currentTools, options.toolChoice, supportsStrictMode)
