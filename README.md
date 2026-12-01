@@ -249,9 +249,8 @@ The vendored draw.io repository only supplies the generated `drawio` skill. This
 
 #### Architecture and design
 
-- `codebase-design` provides a shared vocabulary for deep module interfaces and useful seams.
 - `domain-modeling` sharpens project terminology and records important domain decisions.
-- `improve-codebase-architecture` finds module deepening opportunities and presents them visually.
+- `uncomplect` reviews stateful systems and replacement designs for simplicity, deletability, deep modules, and explicit boundaries.
 - `drawio` creates native draw.io diagrams and exports them to image or document formats.
 
 #### Research and framework guidance

@@ -16,3 +16,6 @@
 [submodule "vendor/pstack-claude"]
 	path = vendor/pstack-claude
 	url = https://github.com/michael-denyer/pstack-claude
+[submodule "vendor/joelhooks-skills"]
+	path = vendor/joelhooks-skills
+	url = https://github.com/joelhooks/skills.git
