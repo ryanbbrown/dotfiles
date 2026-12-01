@@ -21,7 +21,7 @@ Three sections, in this order, with `<hr>` between them. Leave out an empty sect
 
 ### 1. Answer
 
-A quick reply to Ryan's latest message only, in at most three short paragraphs. The first sentence answers the message. Examples: a status ("12 of 20 runs are done; 8 wait on the rate limit"), an aside, or "I made a mistake: the run stopped. I restarted it."
+A quick reply to Ryan's latest message only.
 
 Replace this section each time Ryan sends a message. Do not change it on a wake that has no news for Ryan.
 
