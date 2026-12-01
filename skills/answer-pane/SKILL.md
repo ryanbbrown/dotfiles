@@ -23,7 +23,7 @@ Three sections, in this order, with `<hr>` between them. Leave out an empty sect
 
 A quick reply to Ryan's latest message only.
 
-Replace this section each time Ryan sends a message. Do not change it on a wake that has no news for Ryan.
+Replace this section each time Ryan sends a message. Do not change it on a wake that has no news for Ryan, and never overwrite important content in Answer that Ryan has not read yet (for example, when an unrelated wake arrives after you replied to his message).
 
 ### 2. For you
 
@@ -47,6 +47,7 @@ Each child thread or job that runs now, one line each: its name as a link, what 
 
 - Do not keep earlier answers. There is no "Earlier answer" section, and no history words such as "previously", "update:", "now also", or "as before".
 - Do not reorganize the pane for its own sake. The structure is there to make the pane easy to read from start to finish.
+- Never put in-progress, queued, or already-approved work in **For you**. **For you** holds only items Ryan must review or decide now; remove a topic once Ryan acts on it, and put active work only in **Running**.
 
 ## HTML
 
