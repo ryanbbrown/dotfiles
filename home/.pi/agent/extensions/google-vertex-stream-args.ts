@@ -14,6 +14,12 @@
  *
  * Pi's `isRetryableAssistantError` does not include Google's `MALFORMED_FUNCTION_CALL` finish reason,
  * so this extension formats that error with a retryable phrase to use Pi's built-in retry loop.
+ *
+ * Gemini occasionally leaks its internal `<ctrl46>` tool-quote control token at the end of a text
+ * turn; replaying that suffix poisons subsequent turns until the model loops `<ctrl46>` to
+ * `MAX_TOKENS` or a stream timeout. This extension stops repeating `<ctrl46>` server-side via
+ * `stopSequences`, strips leaked trailing `<ctrl46>` runs from streamed text and replayed model
+ * history, and aborts the stream early if a `<ctrl46>` loop bypasses `stopSequences`.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -71,8 +77,109 @@ const API_VERSION = "v1";
 const GCP_VERTEX_CREDENTIALS_MARKER = "gcp-vertex-credentials";
 /** undici headersTimeout and bodyTimeout for Vertex requests only. */
 const VERTEX_HTTP_TIMEOUT_MS = 120_000;
+const CTRL46 = "<ctrl46>";
+/** Repeating `<ctrl46>` patterns stopped server-side by Vertex so normal single mentions still stream. */
+const CTRL46_STOP_SEQUENCES = [
+	"<ctrl46>\n<ctrl46>",
+	"<ctrl46><ctrl46>",
+	"<ctrl46> <ctrl46>",
+	"<ctrl46>\n\n<ctrl46>",
+] as const;
+/** Fallback client-side abort threshold if a `<ctrl46>` run bypasses `stopSequences`. */
+const CTRL46_LOOP_THRESHOLD = 3;
 
 let toolCallCounter = 0;
+
+function isAsciiWhitespace(code: number): boolean {
+	return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d;
+}
+
+/**
+ * Finds the start of a trailing `<ctrl46>` run (or partial `<ctrl46` prefix at the end of `text`).
+ * Scans backward in O(tail length) so long `<ctrl46>` runs cannot cause regex backtracking.
+ */
+function scanTrailingCtrl46(text: string): { holdStart: number; ctrlCount: number } {
+	let cursor = text.length;
+	let holdStart = text.length;
+	for (let len = Math.min(CTRL46.length - 1, cursor); len >= 1; len--) {
+		if (text.endsWith(CTRL46.slice(0, len))) {
+			cursor -= len;
+			holdStart = cursor;
+			break;
+		}
+	}
+	let ctrlCount = 0;
+	while (cursor >= CTRL46.length) {
+		let end = cursor;
+		while (end > 0 && isAsciiWhitespace(text.charCodeAt(end - 1))) {
+			end--;
+		}
+		if (end < CTRL46.length || !text.startsWith(CTRL46, end - CTRL46.length)) {
+			break;
+		}
+		cursor = end - CTRL46.length;
+		holdStart = cursor;
+		ctrlCount++;
+	}
+	return { holdStart, ctrlCount };
+}
+
+function stripTrailingCtrl46(text: string): string {
+	if (!text.includes(CTRL46)) return text;
+	const { holdStart, ctrlCount } = scanTrailingCtrl46(text);
+	if (ctrlCount === 0) return text;
+	let end = holdStart;
+	while (end > 0 && isAsciiWhitespace(text.charCodeAt(end - 1))) {
+		end--;
+	}
+	return text.slice(0, end);
+}
+
+function sanitizeModelContents(contents: any[]): any[] {
+	return contents.map((content) => {
+		if (content?.role !== "model" || !Array.isArray(content.parts)) return content;
+		let changed = false;
+		const parts = content.parts.map((part: any) => {
+			if (part?.thought === true || typeof part?.text !== "string") return part;
+			const cleaned = stripTrailingCtrl46(part.text);
+			if (cleaned === part.text) return part;
+			changed = true;
+			return { ...part, text: cleaned };
+		});
+		return changed ? { ...content, parts } : content;
+	});
+}
+
+/**
+ * Buffers a potential trailing `<ctrl46>` run on a streamed text block.
+ * Flushes immediately if normal text follows; drops leaked `<ctrl46>` tokens at block end;
+ * signals `loopDetected` if a `<ctrl46>` run reaches `CTRL46_LOOP_THRESHOLD`.
+ */
+class TrailingCtrl46Filter {
+	private pending = "";
+	private pendingCtrlCount = 0;
+
+	push(delta: string): { emit: string; loopDetected: boolean } {
+		if (this.pending.length === 0 && !delta.includes("<")) {
+			return { emit: delta, loopDetected: false };
+		}
+		const combined = this.pending + delta;
+		const { holdStart, ctrlCount } = scanTrailingCtrl46(combined);
+		this.pending = combined.slice(holdStart);
+		this.pendingCtrlCount = ctrlCount;
+		return {
+			emit: combined.slice(0, holdStart),
+			loopDetected: ctrlCount >= CTRL46_LOOP_THRESHOLD,
+		};
+	}
+
+	finish(): string {
+		const trailing = this.pendingCtrlCount > 0 ? "" : this.pending;
+		this.pending = "";
+		this.pendingCtrlCount = 0;
+		return trailing;
+	}
+}
 
 function findPackageDir(startDir: string, name: string): string {
 	for (let dir = startDir; ; dir = dirname(dir)) {
@@ -289,7 +396,15 @@ function createStream(internals: Internals) {
 				stopReason: "pending",
 				timestamp: Date.now(),
 			};
+			const requestAbort = new AbortController();
+			const onCallerAbort = () => requestAbort.abort(options?.signal?.reason);
 			try {
+				if (options?.signal) {
+					if (options.signal.aborted) {
+						throw new Error("Request aborted");
+					}
+					options.signal.addEventListener("abort", onCallerAbort, { once: true });
+				}
 				const apiKey = resolveApiKey(options);
 				const client = apiKey
 					? createClientWithApiKey(model, apiKey, options?.headers, options?.identity, options?.fetch)
@@ -302,7 +417,7 @@ function createStream(internals: Internals) {
 							options?.identity,
 							options?.fetch,
 						);
-				let params: any = buildParams(model, normalizedContext, options);
+				let params: any = buildParams(model, normalizedContext, { ...options, signal: requestAbort.signal });
 				const nextParams = await options?.onPayload?.(params, model);
 				if (nextParams !== undefined) {
 					params = nextParams;
@@ -315,11 +430,18 @@ function createStream(internals: Internals) {
 				stream.push({ type: "start", partial: output });
 				let currentBlock: TextContent | ThinkingContent | null = null;
 				let streamingToolCall: { block: ToolCall; assembler: PartialArgsAssembler } | null = null;
+				const textFilter = new TrailingCtrl46Filter();
+				let abortedOnCtrl46Loop = false;
 				const blocks = output.content;
 				const blockIndex = () => blocks.length - 1;
 				const endCurrentBlock = () => {
 					if (!currentBlock) return;
 					if (currentBlock.type === "text") {
+						const trailing = textFilter.finish();
+						if (trailing) {
+							currentBlock.text += trailing;
+							stream.push({ type: "text_delta", contentIndex: blockIndex(), delta: trailing, partial: output });
+						}
 						stream.push({ type: "text_end", contentIndex: blockIndex(), content: currentBlock.text, partial: output });
 					} else {
 						stream.push({
@@ -339,131 +461,153 @@ function createStream(internals: Internals) {
 					stream.push({ type: "toolcall_delta", contentIndex: blockIndex(), delta, partial: output });
 					stream.push({ type: "toolcall_end", contentIndex: blockIndex(), toolCall: block, partial: output });
 				};
-				for await (const chunk of googleStream) {
-					await options?.onProviderStreamEvent?.(chunk, model);
-					output.responseId ||= chunk.responseId;
-					const candidate = chunk.candidates?.[0];
-					if (candidate?.content?.parts) {
-						for (const part of candidate.content.parts) {
-							if (part.text !== undefined) {
-								endStreamingToolCall();
-								const isThinking = shared.isThinkingPart(part);
-								if (
-									!currentBlock ||
-									(isThinking && currentBlock.type !== "thinking") ||
-									(!isThinking && currentBlock.type !== "text")
-								) {
-									endCurrentBlock();
-									if (isThinking) {
-										currentBlock = { type: "thinking", thinking: "", thinkingSignature: undefined };
-										output.content.push(currentBlock);
-										stream.push({ type: "thinking_start", contentIndex: blockIndex(), partial: output });
+				try {
+					streamLoop: for await (const chunk of googleStream) {
+						await options?.onProviderStreamEvent?.(chunk, model);
+						output.responseId ||= chunk.responseId;
+						const candidate = chunk.candidates?.[0];
+						if (candidate?.content?.parts) {
+							for (const part of candidate.content.parts) {
+								if (part.text !== undefined) {
+									endStreamingToolCall();
+									const isThinking = shared.isThinkingPart(part);
+									if (
+										!currentBlock ||
+										(isThinking && currentBlock.type !== "thinking") ||
+										(!isThinking && currentBlock.type !== "text")
+									) {
+										endCurrentBlock();
+										if (isThinking) {
+											currentBlock = { type: "thinking", thinking: "", thinkingSignature: undefined };
+											output.content.push(currentBlock);
+											stream.push({ type: "thinking_start", contentIndex: blockIndex(), partial: output });
+										} else {
+											currentBlock = { type: "text", text: "" };
+											output.content.push(currentBlock);
+											stream.push({ type: "text_start", contentIndex: blockIndex(), partial: output });
+										}
+									}
+									const block = currentBlock as TextContent | ThinkingContent;
+									if (block.type === "thinking") {
+										block.thinking += part.text;
+										block.thinkingSignature = shared.retainThoughtSignature(
+											block.thinkingSignature,
+											part.thoughtSignature,
+										);
+										stream.push({
+											type: "thinking_delta",
+											contentIndex: blockIndex(),
+											delta: part.text,
+											partial: output,
+										});
 									} else {
-										currentBlock = { type: "text", text: "" };
-										output.content.push(currentBlock);
-										stream.push({ type: "text_start", contentIndex: blockIndex(), partial: output });
+										block.textSignature = shared.retainThoughtSignature(block.textSignature, part.thoughtSignature);
+										const { emit, loopDetected } = textFilter.push(part.text);
+										if (emit) {
+											block.text += emit;
+											stream.push({ type: "text_delta", contentIndex: blockIndex(), delta: emit, partial: output });
+										}
+										if (loopDetected) {
+											abortedOnCtrl46Loop = true;
+											requestAbort.abort();
+											break streamLoop;
+										}
 									}
 								}
-								const block = currentBlock as TextContent | ThinkingContent;
-								if (block.type === "thinking") {
-									block.thinking += part.text;
-									block.thinkingSignature = shared.retainThoughtSignature(
-										block.thinkingSignature,
+								const functionCall = part.functionCall;
+								if (!functionCall) continue;
+								endCurrentBlock();
+								// Parts after the first part of a streamed call carry no name.
+								if (streamingToolCall && functionCall.name === undefined) {
+									const active: { block: ToolCall; assembler: PartialArgsAssembler } = streamingToolCall;
+									active.block.thoughtSignature = shared.retainThoughtSignature(
+										active.block.thoughtSignature,
 										part.thoughtSignature,
 									);
-									stream.push({
-										type: "thinking_delta",
-										contentIndex: blockIndex(),
-										delta: part.text,
-										partial: output,
-									});
-								} else {
-									block.text += part.text;
-									block.textSignature = shared.retainThoughtSignature(block.textSignature, part.thoughtSignature);
-									stream.push({ type: "text_delta", contentIndex: blockIndex(), delta: part.text, partial: output });
+									const delta = active.assembler.apply(functionCall.partialArgs ?? []);
+									if (delta) {
+										stream.push({ type: "toolcall_delta", contentIndex: blockIndex(), delta, partial: output });
+									}
+									if (!functionCall.willContinue) endStreamingToolCall();
+									continue;
 								}
-							}
-							const functionCall = part.functionCall;
-							if (!functionCall) continue;
-							endCurrentBlock();
-							// Parts after the first part of a streamed call carry no name.
-							if (streamingToolCall && functionCall.name === undefined) {
-								const active: { block: ToolCall; assembler: PartialArgsAssembler } = streamingToolCall;
-								active.block.thoughtSignature = shared.retainThoughtSignature(
-									active.block.thoughtSignature,
-									part.thoughtSignature,
-								);
-								const delta = active.assembler.apply(functionCall.partialArgs ?? []);
-								if (delta) {
+								endStreamingToolCall();
+								const providedId = functionCall.id;
+								const needsNewId =
+									!providedId || output.content.some((b) => b.type === "toolCall" && b.id === providedId);
+								const toolCallId = needsNewId ? `${functionCall.name}_${Date.now()}_${++toolCallCounter}` : providedId;
+								if (functionCall.willContinue || functionCall.partialArgs) {
+									const assembler = new PartialArgsAssembler();
+									const toolCall: ToolCall = {
+										type: "toolCall",
+										id: toolCallId,
+										name: functionCall.name || "",
+										arguments: assembler.args,
+										...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
+									};
+									output.content.push(toolCall);
+									stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
+									streamingToolCall = { block: toolCall, assembler };
+									const delta = assembler.apply(functionCall.partialArgs ?? []);
 									stream.push({ type: "toolcall_delta", contentIndex: blockIndex(), delta, partial: output });
+									if (!functionCall.willContinue) endStreamingToolCall();
+									continue;
 								}
-								if (!functionCall.willContinue) endStreamingToolCall();
-								continue;
-							}
-							endStreamingToolCall();
-							const providedId = functionCall.id;
-							const needsNewId =
-								!providedId || output.content.some((b) => b.type === "toolCall" && b.id === providedId);
-							const toolCallId = needsNewId ? `${functionCall.name}_${Date.now()}_${++toolCallCounter}` : providedId;
-							if (functionCall.willContinue || functionCall.partialArgs) {
-								const assembler = new PartialArgsAssembler();
 								const toolCall: ToolCall = {
 									type: "toolCall",
 									id: toolCallId,
 									name: functionCall.name || "",
-									arguments: assembler.args,
+									arguments: (functionCall.args ?? {}) as ToolCall["arguments"],
 									...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
 								};
 								output.content.push(toolCall);
 								stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
-								streamingToolCall = { block: toolCall, assembler };
-								const delta = assembler.apply(functionCall.partialArgs ?? []);
-								stream.push({ type: "toolcall_delta", contentIndex: blockIndex(), delta, partial: output });
-								if (!functionCall.willContinue) endStreamingToolCall();
-								continue;
+								stream.push({
+									type: "toolcall_delta",
+									contentIndex: blockIndex(),
+									delta: JSON.stringify(toolCall.arguments),
+									partial: output,
+								});
+								stream.push({ type: "toolcall_end", contentIndex: blockIndex(), toolCall, partial: output });
 							}
-							const toolCall: ToolCall = {
-								type: "toolCall",
-								id: toolCallId,
-								name: functionCall.name || "",
-								arguments: (functionCall.args ?? {}) as ToolCall["arguments"],
-								...(part.thoughtSignature && { thoughtSignature: part.thoughtSignature }),
+						}
+						if (candidate?.finishReason) {
+							output.rawStopReason = candidate.finishReason;
+							output.stopReason = shared.mapStopReason(candidate.finishReason);
+							if (output.content.some((b) => b.type === "toolCall") && output.stopReason === "stop") {
+								output.stopReason = "toolUse";
+							}
+						}
+						if (chunk.usageMetadata) {
+							output.usage = {
+								input: (chunk.usageMetadata.promptTokenCount || 0) - (chunk.usageMetadata.cachedContentTokenCount || 0),
+								output: (chunk.usageMetadata.candidatesTokenCount || 0) + (chunk.usageMetadata.thoughtsTokenCount || 0),
+								cacheRead: chunk.usageMetadata.cachedContentTokenCount || 0,
+								cacheWrite: 0,
+								reasoning: chunk.usageMetadata.thoughtsTokenCount || 0,
+								totalTokens: chunk.usageMetadata.totalTokenCount || 0,
+								cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 							};
-							output.content.push(toolCall);
-							stream.push({ type: "toolcall_start", contentIndex: blockIndex(), partial: output });
-							stream.push({
-								type: "toolcall_delta",
-								contentIndex: blockIndex(),
-								delta: JSON.stringify(toolCall.arguments),
-								partial: output,
-							});
-							stream.push({ type: "toolcall_end", contentIndex: blockIndex(), toolCall, partial: output });
+							calculateCost(model, output.usage);
 						}
 					}
-					if (candidate?.finishReason) {
-						output.rawStopReason = candidate.finishReason;
-						output.stopReason = shared.mapStopReason(candidate.finishReason);
-						if (output.content.some((b) => b.type === "toolCall") && output.stopReason === "stop") {
-							output.stopReason = "toolUse";
-						}
-					}
-					if (chunk.usageMetadata) {
-						output.usage = {
-							input: (chunk.usageMetadata.promptTokenCount || 0) - (chunk.usageMetadata.cachedContentTokenCount || 0),
-							output: (chunk.usageMetadata.candidatesTokenCount || 0) + (chunk.usageMetadata.thoughtsTokenCount || 0),
-							cacheRead: chunk.usageMetadata.cachedContentTokenCount || 0,
-							cacheWrite: 0,
-							reasoning: chunk.usageMetadata.thoughtsTokenCount || 0,
-							totalTokens: chunk.usageMetadata.totalTokenCount || 0,
-							cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-						};
-						calculateCost(model, output.usage);
+				} catch (streamError) {
+					if (!abortedOnCtrl46Loop || options?.signal?.aborted) {
+						throw streamError;
 					}
 				}
 				endStreamingToolCall();
 				endCurrentBlock();
 				if (options?.signal?.aborted) {
 					throw new Error("Request was aborted");
+				}
+				if (abortedOnCtrl46Loop) {
+					const hasToolCalls = output.content.some((b) => b.type === "toolCall");
+					const hasVisibleText = output.content.some((b) => b.type === "text" && b.text.trim().length > 0);
+					if (!hasToolCalls && !hasVisibleText) {
+						throw new Error("Provider entered a <ctrl46> repetition loop (please retry your request)");
+					}
+					output.stopReason = hasToolCalls ? "toolUse" : "stop";
 				}
 				if (output.stopReason === "pending") {
 					throw new Error("Google Vertex stream ended without a finish reason");
@@ -485,6 +629,8 @@ function createStream(internals: Internals) {
 				output.errorMessage = errors.formatProviderError(errors.normalizeProviderError(error));
 				stream.push({ type: "error", reason: output.stopReason, error: output });
 				stream.end();
+			} finally {
+				options?.signal?.removeEventListener("abort", onCallerAbort);
 			}
 		})();
 		return stream;
@@ -618,10 +764,12 @@ function createStream(internals: Internals) {
 	}
 
 	function buildParams(model: Model<Api>, context: TranscriptContext, options: VertexOptions = {}) {
-		const contents = shared.convertMessages(model as any, context);
+		const contents = sanitizeModelContents(shared.convertMessages(model as any, context));
 		const initialSystemMessage = getInitialSystemMessage(context.messages);
 		const currentTools = getCurrentTools(context.messages);
-		const generationConfig: Record<string, unknown> = {};
+		const generationConfig: Record<string, unknown> = {
+			stopSequences: [...CTRL46_STOP_SEQUENCES],
+		};
 		if (options.temperature !== undefined) {
 			generationConfig.temperature = options.temperature;
 		}
