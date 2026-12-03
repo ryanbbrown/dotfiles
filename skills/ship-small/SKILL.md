@@ -43,12 +43,12 @@ Run the `final-test-pass` skill on the branch. An unexpected failure stops for t
 
 ## Browser verification
 
-Run this only when the change affects UI. Bring the app up with the repository's own commands. Record the changed flow and build the combined video as the repository's `browser-verify` skill describes; for a static visual change, take only its screenshot. Skip the rest of that skill. Run `agent-browser close --all` when done. Done when the capture shows the change working.
+Run this only when the change affects UI. Bring the app up with the repository's own commands. Run the repository's `browser-verify` skill in `artifact` mode (pass `artifact` mode explicitly, because `browser-verify` defaults to `video` mode) on the changed flow to build the annotated HTML report (`embed/report.html`); for a static visual change, take only its screenshot. Run `agent-browser close --all` when done. Done when the report or screenshot shows the change working.
 
 ## Push
 
-Push only on the user's word. Open the PR ready for review and report its link. When you made a combined video, attach it to the task's Linear ticket yourself, creating the ticket when there is none, and link the ticket in the PR body for the video, since Linear file URLs expire.
+Push only on the user's word. Open the PR ready for review and report its link. When you made an HTML report or screenshot, attach it to the task's Linear ticket yourself, creating the ticket when there is none, remove older verification attachments so the ticket holds one current file, and link the ticket in the PR body, since Linear file URLs expire.
 
 ## Complete
 
-Report the result, the code review rounds and their findings, the final test pass table, and the Linear ticket that holds the combined video or screenshot, never a file path.
+Report the result, the code review rounds and their findings, the final test pass table, and the Linear ticket that holds the HTML report or screenshot, never a file path.
