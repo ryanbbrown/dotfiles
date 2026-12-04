@@ -51,7 +51,7 @@
 
 - Store global coding-agent skills, instructions, settings, hooks, themes, extensions, and shared tools in `~/code/dotfiles`.
 - Create branches and pull requests with the repository's documented tooling (use `git` and `gh` when it documents none). Never open a pull request as a draft or mark it draft unless explicitly asked.
-- Write throwaway output (such as explanatory HTML, reports, and notes) to `~/code/scratch/`, never inside a checkout; store specs (`rules-spec.md` or `behavior-spec.md`) and plans (`plan.md`) in `~/code/scratch/<slug>/` so they survive worktree removal.
+- Write throwaway output (such as explanatory HTML, reports, and notes) to `~/code/scratch/`, never inside a checkout; store specs (`spec.md`) and plans (`plan.md`) in `~/code/scratch/<slug>/` so they survive worktree removal.
 - When you finish with `agent-browser`, run `agent-browser close --all` before you report completion. Old versions keep their daemon and headless Chrome running forever.
 - For CI and preview waits, use the repository's wait scripts and documented stop rules when available. Never write a polling loop for a deployment.
 - After any push that opens or updates a pull request, run the `pr-review-loop` skill before you report the PR as done, whether or not a skill such as `ship` ran.

@@ -1,13 +1,13 @@
 ---
 name: write-plan
-description: Write an implementation plan for one phase of a project from its spec (behavior spec or rules spec). Use when the user invokes /write-plan or when a skill names it.
+description: Write an implementation plan for one phase of a project from its agreed spec or chat decisions. Use when the user invokes /write-plan or when a skill names it.
 ---
 
 # Write plan
 
 What planning is for: understand the codebase deeply, record the evidence that grounded the plan, and produce a plan good enough that implementation is mechanical. Do NOT implement the feature during planning — product-code changes belong after approval. Web research stays available — use it.
 
-The spec for the phase is the acceptance criteria: a behavior spec (scenario IDs) or a rules spec (rule IDs). Plan and build directly against it. Read it in full before the steps below; every scenario or rule ID it contains must appear in `## Acceptance criteria mapping`.
+The agreed spec (or chat decisions for a small task) is the acceptance criteria. Plan and build directly against it. Read it in full before the steps below; every spec item or requirement must appear in `## Acceptance criteria mapping` (by section or item ID such as `spec.md §2.1`, or `REQ-1` when there is no spec file).
 
 Do this:
 
@@ -67,8 +67,7 @@ Then write the plan to `~/code/scratch/<slug>/plan.md`, in the same folder as th
   "Assumption:" line, hedged wording in a step) is a planning defect the plan
   review will block on.
 - `## Open questions` — anything you need the human to decide.
-- `## Acceptance criteria mapping` — map EVERY scenario or rule in the spec, by
-  ID, to the plan step(s) that implement it and the verification that proves it.
+- `## Acceptance criteria mapping` — map EVERY item or requirement in the spec (or agreed chat decisions), by section or ID (for example `spec.md §2.1` or `REQ-1`), to the plan step(s) that implement it and the verification that proves it.
   Map each item as WRITTEN, not a narrowed restatement of it — narrowing
   belongs in `## Out of scope` where the human sees it. An item the plan
   cannot, should not, or does not satisfy goes in `## Open questions` with its
@@ -78,7 +77,7 @@ Then write the plan to `~/code/scratch/<slug>/plan.md`, in the same folder as th
 
 Finally, post exactly three sections to the human, verbatim and nothing else:
 `## PR split`, `## Out of scope`, and `## Open questions`. Then stop and wait
-for the human. Any open question that names a spec scenario or rule blocks approval
+for the human. Any open question that names a spec item or requirement blocks approval
 until the human answers it.
 
 > Writes during planning are for notes, scratch files, and child-thread

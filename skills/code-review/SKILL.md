@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review one branch of a stack read-only against its plan and spec (behavior spec or rules spec), with a severity ladder, a defect checklist, and a fixed report format. Use when a brief names a branch to review.
+description: Review one branch of a stack read-only against its plan and spec, with a severity ladder, a defect checklist, and a fixed report format. Use when a brief names a branch to review.
 ---
 
 # Code review
@@ -18,11 +18,11 @@ The report starts with the file checklist. Do not write a finding before the che
 
 ## What to find
 
-Full scope: correctness, data integrity, missing wiring, unhandled states, behaviour the plan or spec did not name. Report only a defect you can show in the code or a regression from `main`. Do not propose defensive mechanisms (retries, locks, fallbacks, and similar) unless you cite an observed failure. Work the plan's scenarios need but no step names, such as a missing config entry, is a finding. The stack adds no unit tests by design; judge the product code. Do not report speculative edge cases.
+Full scope: correctness, data integrity, missing wiring, unhandled states, behaviour the plan or spec did not name. Report only a defect you can show in the code or a regression from `main`. Do not propose defensive mechanisms (retries, locks, fallbacks, and similar) unless you cite an observed failure. Work the plan or spec needs but no step names, such as a missing config entry, is a finding. The stack adds no unit tests by design; judge the product code. Do not report speculative edge cases.
 
 Check each of these classes on every branch. They are the classes that reached production review on this codebase after local review missed them:
 
-- **Spec coverage**: a spec scenario or rule the branch claims and does not deliver, or delivers with a narrowed meaning.
+- **Spec coverage**: a spec item or requirement the branch claims and does not deliver, or delivers with a narrowed meaning.
 - **Time ranges**: `effective_from` and `effective_to` handling for future-dated, open-ended, and overlapping rows.
 - **Cross-language contracts**: a TypeScript service and its Python caller disagree on a field, a default, or an authority rule.
 - **Partial failure**: a returned outcome ignored, a multi-write path that can half-commit, a transaction boundary that does not cover every write.
@@ -37,7 +37,7 @@ Check each of these classes on every branch. They are the classes that reached p
 Assign every finding one level by consequence, not by effort to fix:
 
 - **P0**: data loss or corruption, a security or tenant-scope breach, or a state the system cannot recover from.
-- **P1**: a spec scenario or rule fails, a regression from `main`, or a wrong write on a main path.
+- **P1**: a spec item or requirement fails, a regression from `main`, or a wrong write on a main path.
 - **P2**: a wrong result on an edge path the spec does not name.
 - **P3**: naming, style, documentation.
 
@@ -67,7 +67,7 @@ pass | changes requested
 - File: <path>:<line>
 - Evidence: <what the code does, quoted or paraphrased>
 - Consequence: <what breaks, and for whom>
-- Spec: <scenario or rule ID, or "none">
+- Spec: <section or requirement ID, or "none">
 
 ## Prior round
 
