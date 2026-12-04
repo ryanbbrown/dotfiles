@@ -123,7 +123,7 @@ Apply these checks yourself before asking for another reviewer:
 
 Keep prose bullets as the default. Use enough words to explain the result; do not compress meaning to fit a table. A later format conversion preserves approved wording, even when cells become long.
 
-Use a focused independent review when uncertainty warrants it: ask the reviewer to find missing actors, unexplained terms, contradictory outcomes, category overlap, or unsupported claims. Repeated broad reviews are not a substitute for these checks.
+Run the review step in `../plain-words/SKILL.md`, and include behavior-spec checks (missing actors, contradictory outcomes, category overlap) in the reviewer's brief.
 
 Keep source links, code paths, baseline commits, and coverage notes in a separate working file unless the user requests them in the document. The behavior document should stand alone.
 

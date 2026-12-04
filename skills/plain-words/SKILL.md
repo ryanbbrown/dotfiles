@@ -1,11 +1,15 @@
 ---
 name: plain-words
-description: Write or edit non-code prose to be plain, concise, specific, free of filler and of unexplained jargon, and explicit enough that a reader with no context follows every sentence. Use for markdown notes, plans, summaries, comments, launch copy, emails, or when asked to make writing less verbose, generic, corporate, or AI-sounding.
+description: Write or review any standalone human-facing document (specs, reports, memos, notes, Notion or Google docs, launch copy, emails, or linked HTML reports) so that a reader with no prior context understands every sentence. Use before writing or substantially revising any document meant for a person, and run its review step before showing the draft.
 ---
 
 # Plain words
 
 Write useful words. Cut the rest.
+
+## Scope
+
+Use for standalone documents meant for a person to read: specs, investigation reports, memos, notes, Notion or Google docs, customer docs, launch copy, emails, and linked HTML reports. Does not apply to Answer pane replies, code comments, pull request descriptions, implementation plans (`plan.md`), or agent prompts and skills (which follow `prompt-writing` and `writing-for-agents`).
 
 ## Default shape
 
@@ -92,3 +96,21 @@ Write for a reader with none of your context. Any sentence that only parses if t
 - Did I cut a step of reasoning the reader will have to rebuild?
 - Did I add a fact, name, number, date, quote, or citation that the source does not support?
 - If the user supplied a writing sample, does the result match its vocabulary, rhythm, and tone within the active instructions?
+
+## Review
+
+Before showing a new draft or a substantially revised document to a person, run one round of read-only adversarial review.
+
+- Spawn one read-only BB child thread using the `Adversarial review` role from global instructions (`--provider pi --model google-vertex/gemini-4-neon --reasoning-level high`).
+- Give the reviewer only these inputs, and never the chat history:
+  - the draft document;
+  - the source material or codebase paths needed to verify claims in the draft;
+  - this `plain-words` skill (plus any document-type skill used, such as `rules-spec` or `behavior-spec`);
+  - one sentence naming the intended reader and the document's goal.
+- Tell the reviewer to read `plain-words` first, read the draft start to finish with zero prior context, and report concrete defects in the text only (quoting each offending line and explaining why it fails) across three areas:
+  - **No-context readability:** sentences that only parse if you already know the answer, undefined terms or jargon, unclear references ("it", "the pair", "above"), missing reasoning steps, a buried main point, or chat-history leftovers ("previously", "instead of the old way").
+  - **Plain-words compliance:** filler, throat-clearing, corporate or AI phrasing, repetition, vague categories instead of named instances, and template-only sections.
+  - **Factual accuracy:** claims, numbers, dates, names, quotes, or behavior that contradict or lack support in the supplied sources, plus internal contradictions.
+- Tell the reviewer not to invent edge cases, speculative caveats, defensive disclaimers, background outside the stated goal, or summary sections.
+- For each finding, accept or reject it with a brief reason before editing. Reject suggestions that add caveats, filler, or scope creep.
+- Run one round by default. Run a second round only if fixes rewrite large sections or uncover major factual errors. Archive the reviewer child when done.
