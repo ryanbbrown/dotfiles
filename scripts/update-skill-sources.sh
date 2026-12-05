@@ -8,8 +8,9 @@ cd "$repo_root" || exit 1
 
 submodules=(
   "vendor/agent-browser"
-  "vendor/mattpocock-skills"
   "vendor/drawio-mcp"
+  "vendor/joelhooks-skills"
+  "vendor/mattpocock-skills"
   "vendor/pstack-claude"
   "vendor/taste-skill"
   "vendor/vercel-agent-skills"
